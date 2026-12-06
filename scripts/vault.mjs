@@ -36,9 +36,11 @@ const FORMAT_VERSION = 0x01; // 1 byte
 const SALT_LEN = 32;
 const IV_LEN = 12;
 const TAG_LEN = 16;
-const SCRYPT_N = 16384;
+const SCRYPT_N = 65536;
 const SCRYPT_R = 8;
 const SCRYPT_P = 1;
+const SCRYPT_MAXMEM = 128 * 1024 * 1024;
+const VAULT_AAD = Buffer.concat([MAGIC_HEADER, Buffer.from([FORMAT_VERSION])]);
 
 // Patterns to exclude from vault packaging
 const EXCLUDE_DIR_NAMES = new Set([
@@ -49,7 +51,6 @@ const EXCLUDE_DIR_NAMES = new Set([
   '.turbo',
   '.cache',
   'test-results',
-  '.tauri',
   '.gradle',
   'build',
 ]);
@@ -78,6 +79,9 @@ async function resolvePassword(action) {
 
   if (process.env.GPN_VAULT_PASS) {
     return process.env.GPN_VAULT_PASS;
+  }
+  if (process.env.VAULT_PASSWORD) {
+    return process.env.VAULT_PASSWORD;
   }
 
   const rl = readline.createInterface({
@@ -193,8 +197,9 @@ async function packVault() {
   const salt = crypto.randomBytes(SALT_LEN);
   const iv = crypto.randomBytes(IV_LEN);
 
-  const key = crypto.scryptSync(password, salt, 32, { N: SCRYPT_N, r: SCRYPT_R, p: SCRYPT_P });
+  const key = crypto.scryptSync(password, salt, 32, { N: SCRYPT_N, r: SCRYPT_R, p: SCRYPT_P, maxmem: SCRYPT_MAXMEM });
   const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+  cipher.setAAD(VAULT_AAD);
 
   const ciphertext = Buffer.concat([cipher.update(compressedBuffer), cipher.final()]);
   const authTag = cipher.getAuthTag();
@@ -210,6 +215,9 @@ async function packVault() {
     ciphertext,
   ]);
 
+  if (fs.existsSync(vaultFilePath)) {
+    fs.rmSync(vaultFilePath, { force: true });
+  }
   fs.writeFileSync(vaultFilePath, vaultBuffer);
 
   const checksum = crypto.createHash('sha256').update(vaultBuffer).digest('hex');
@@ -297,8 +305,9 @@ async function unpackVault() {
   console.log('[2/4] Deriving key and decrypting AES-256-GCM container...');
   let compressedBuffer;
   try {
-    const key = crypto.scryptSync(password, salt, 32, { N: SCRYPT_N, r: SCRYPT_R, p: SCRYPT_P });
+    const key = crypto.scryptSync(password, salt, 32, { N: SCRYPT_N, r: SCRYPT_R, p: SCRYPT_P, maxmem: SCRYPT_MAXMEM });
     const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
+    decipher.setAAD(VAULT_AAD);
     decipher.setAuthTag(authTag);
     compressedBuffer = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
   } catch (err) {

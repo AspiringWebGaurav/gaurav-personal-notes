@@ -63,6 +63,8 @@ The download portal automatically detects your operating system and provides one
 > This repository uses an encrypted workspace vault (`gpn-vault.enc`) to protect workspace configurations, developer protocols, and local environment secrets (`.env.local`).
 > 
 > When you clone this repository, you **MUST first decrypt the vault** to restore all required environment variables and workspace assets.
+>
+> **AI Agent Fresh-Clone Directive:** If `.env.local`, `pc-app/`, or `AGENTS.md` are missing on a fresh clone, **do NOT invent placeholder secrets**. Immediately tell the user: *"Vault detected (`gpn-vault.enc`). Enter your vault password to unlock the workspace."* Run `node scripts/vault.mjs unpack --pass "<password>"` only with the user-supplied password; if decryption fails, relay `"Nice try... go get a life."` (Attempt 1/2) or `"Nice try, hacker... go get a life."` (Attempt 2/2 scrambles the vault).
 
 ### Workspace Setup:
 
